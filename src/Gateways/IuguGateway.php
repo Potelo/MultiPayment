@@ -147,7 +147,23 @@ class IuguGateway implements GatewayContract
         $iuguCustomerData = $this->customerToIuguData($customer);
 
         try {
-            $iuguCustomer = Iugu_Customer::create($iuguCustomerData);
+            if ($customer->idempotencyKey === null) {
+                $iuguCustomer = Iugu_Customer::create($iuguCustomerData);
+            } else {
+                // The SDK's create() has no request headers; keep the key out of the customer payload.
+                $response = $this->apiRequest->request(
+                    'POST',
+                    Iugu_Customer::url(),
+                    $iuguCustomerData,
+                    ['Idempotency-Key: ' . $customer->idempotencyKey]
+                );
+                $iuguCustomer = \Iugu_Factory::createFromResponse('customer', $response);
+                foreach ($iuguCustomerData as $attribute => $value) {
+                    if (empty($iuguCustomer[$attribute])) {
+                        $iuguCustomer[$attribute] = $value;
+                    }
+                }
+            }
         } catch (\IuguRequestException | IuguObjectNotFound $e) {
             if (str_contains($e->getMessage(), '502 Bad Gateway')) {
                 throw new GatewayNotAvailableException($e->getMessage());
