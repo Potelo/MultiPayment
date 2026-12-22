@@ -41,6 +41,22 @@ class CustomerBuilder extends Builder
     }
 
     /**
+     * Set the key used to make customer creation safe to retry.
+     *
+     * @param string $key
+     * @return $this
+     */
+    public function setIdempotencyKey(string $key): CustomerBuilder
+    {
+        if (trim($key) === '' || preg_match('/[\r\n]/', $key)) {
+            throw new \InvalidArgumentException('The idempotency key must be non-empty and contain no line breaks.');
+        }
+
+        $this->model->idempotencyKey = $key;
+        return $this;
+    }
+
+    /**
      * Set the customer name
      *
      * @param  string  $name

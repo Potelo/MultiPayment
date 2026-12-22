@@ -147,7 +147,36 @@ class IuguGateway implements GatewayContract
         $iuguCustomerData = $this->customerToIuguData($customer);
 
         try {
-            $iuguCustomer = Iugu_Customer::create($iuguCustomerData);
+            if ($customer->idempotencyKey === null) {
+                $iuguCustomer = Iugu_Customer::create($iuguCustomerData);
+            } else {
+                // The SDK's create() has no request headers; keep the key out of the customer payload.
+                $response = $this->apiRequest->request(
+                    'POST',
+                    Iugu_Customer::url(),
+                    $iuguCustomerData,
+                    ['Idempotency-Key: ' . $customer->idempotencyKey]
+                );
+                if ($this->apiRequest->lastResponseCode === 409) {
+                    $existingId = is_object($response) ? ($response->resource_id ?? null) : null;
+                    if (!is_string($existingId) || $existingId === '' || $existingId === 'processing') {
+                        throw new GatewayNotAvailableException('Customer creation is still processing');
+                    }
+
+                    $response = $this->apiRequest->request('GET', Iugu_Customer::url($existingId));
+                    if (!is_object($response) || !isset($response->id) || $response->id !== $existingId
+                        || isset($response->errors)) {
+                        throw new GatewayNotAvailableException('Could not recover the customer from the idempotency conflict');
+                    }
+                }
+
+                $iuguCustomer = \Iugu_Factory::createFromResponse('customer', $response);
+                foreach ($iuguCustomerData as $attribute => $value) {
+                    if (empty($iuguCustomer[$attribute])) {
+                        $iuguCustomer[$attribute] = $value;
+                    }
+                }
+            }
         } catch (\IuguRequestException | IuguObjectNotFound $e) {
             if (str_contains($e->getMessage(), '502 Bad Gateway')) {
                 throw new GatewayNotAvailableException($e->getMessage());
@@ -156,6 +185,10 @@ class IuguGateway implements GatewayContract
             }
         } catch (\IuguAuthenticationException $e) {
             throw new GatewayNotAvailableException($e->getMessage());
+        } catch (GatewayNotAvailableException $e) {
+            throw $e;
+        } catch (GatewayException $e) {
+            throw $e;
         } catch (\Exception $e) {
             throw new GatewayException($e->getMessage());
         }

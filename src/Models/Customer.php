@@ -29,6 +29,11 @@ class Customer extends Model
     public ?string $email = null;
 
     /**
+     * @var string|null Reused only when creating this customer at the gateway.
+     */
+    public ?string $idempotencyKey = null;
+
+    /**
      * @var string|null
      */
     public ?string $taxDocument = null;
