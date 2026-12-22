@@ -157,6 +157,19 @@ class IuguGateway implements GatewayContract
                     $iuguCustomerData,
                     ['Idempotency-Key: ' . $customer->idempotencyKey]
                 );
+                if ($this->apiRequest->lastResponseCode === 409) {
+                    $existingId = is_object($response) ? ($response->resource_id ?? null) : null;
+                    if (!is_string($existingId) || $existingId === '' || $existingId === 'processing') {
+                        throw new GatewayException('Customer creation is still processing');
+                    }
+
+                    $response = $this->apiRequest->request('GET', Iugu_Customer::url($existingId));
+                    if (!is_object($response) || !isset($response->id) || $response->id !== $existingId
+                        || isset($response->errors)) {
+                        throw new GatewayException('Could not recover the customer from the idempotency conflict');
+                    }
+                }
+
                 $iuguCustomer = \Iugu_Factory::createFromResponse('customer', $response);
                 foreach ($iuguCustomerData as $attribute => $value) {
                     if (empty($iuguCustomer[$attribute])) {
@@ -172,6 +185,8 @@ class IuguGateway implements GatewayContract
             }
         } catch (\IuguAuthenticationException $e) {
             throw new GatewayNotAvailableException($e->getMessage());
+        } catch (GatewayException $e) {
+            throw $e;
         } catch (\Exception $e) {
             throw new GatewayException($e->getMessage());
         }
