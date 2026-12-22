@@ -9,7 +9,7 @@ use Illuminate\Container\Container;
 use Illuminate\Support\Facades\Facade;
 use Potelo\MultiPayment\Builders\CustomerBuilder;
 use Potelo\MultiPayment\Gateways\IuguGateway;
-use Potelo\MultiPayment\Exceptions\GatewayException;
+use Potelo\MultiPayment\Exceptions\GatewayNotAvailableException;
 
 class IuguGatewayCustomerTest extends TestCase
 {
@@ -83,7 +83,7 @@ class IuguGatewayCustomerTest extends TestCase
             [409, (object) ['resource_id' => 'processing']],
         ]);
 
-        $this->expectException(GatewayException::class);
+        $this->expectException(GatewayNotAvailableException::class);
 
         (new CustomerBuilder(new IuguGateway($request)))
             ->setEmail('example@example.com')
